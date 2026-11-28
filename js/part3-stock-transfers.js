@@ -2,6 +2,7 @@ import {
     appState,
     currentUser,
     normalizeText,
+    populateUnitSelect,
     isNoAplicaComponent,
     normalizeComponentRecord,
     normalizeStockRecord,
@@ -645,27 +646,54 @@ export async function confirmMoveComponentToStock(e, hooks = {}) {
     openPrintTransferFormat(logEntry.id);
 }
 
+function ensureTransferActionPlaceholder(actionSel) {
+    if (!actionSel) return;
+    const placeholderOpt = `<option value="" selected disabled>Seleccione una opción</option>`;
+    if (!actionSel.querySelector('option[value=""]')) {
+        actionSel.insertAdjacentHTML("afterbegin", placeholderOpt);
+    }
+    if (!actionSel.value) {
+        actionSel.value = "";
+    }
+}
+
 export function renderTransfersPanel() {
-    const srcMod = document.getElementById("trSourceModulo")?.value || "ALL";
+    const srcModEl = document.getElementById("trSourceModulo");
+    if (srcModEl) {
+        populateUnitSelect(srcModEl, {
+            includeAll: true,
+            allLabel: "Todos los Modulos y Areas",
+            includePlaceholder: true
+        });
+    }
+
+    const srcMod = srcModEl?.value || "";
     const sel = document.getElementById("trComponentSelect");
     if (!sel) return;
 
     const assignedItems = appState.componentes
-        .filter(c => !isNoAplicaComponent(c) && (srcMod === "ALL" || c.modulo === srcMod))
+        .filter(c => !isNoAplicaComponent(c) && (!srcMod || srcMod === "ALL" || c.modulo === srcMod))
         .sort((a, b) => a.modulo.localeCompare(b.modulo) || Number(a.estacion) - Number(b.estacion));
 
-    const prevVal = sel.value;
-    sel.innerHTML = assignedItems.length
-        ? assignedItems.map(c => `<option value="${c.id}">${c.modulo} • ${formatStationLabel(c.estacion)} — ${c.tipo_componente} (${c.numero_serie})</option>`).join("")
-        : `<option value="">No hay componentes asignados en este filtro</option>`;
+    sel.innerHTML = `<option value="" selected disabled>Seleccione una opción</option>` + (
+        assignedItems.length
+            ? assignedItems.map(c => `<option value="${c.id}">${c.modulo} • ${formatStationLabel(c.estacion)} — ${c.tipo_componente} (${c.numero_serie})</option>`).join("")
+            : `<option value="" disabled>No hay componentes asignados en este filtro</option>`
+    );
+    sel.value = "";
 
-    if (prevVal && assignedItems.some(i => i.id === prevVal)) sel.value = prevVal;
+    const actionSel = document.getElementById("trActionType");
+    ensureTransferActionPlaceholder(actionSel);
 
     const tgtModEl = document.getElementById("trTargetModulo");
+    if (tgtModEl) {
+        populateUnitSelect(tgtModEl, { includePlaceholder: true });
+        tgtModEl.value = "";
+    }
+
     const tgtEstEl = document.getElementById("trTargetEstacion");
-    if (tgtModEl && tgtEstEl) {
-        const currentEst = tgtEstEl.value || 0;
-        fillStationOptions(tgtEstEl, tgtModEl.value, { selectedValue: currentEst });
+    if (tgtEstEl) {
+        fillStationOptions(tgtEstEl, "", { includePlaceholder: true });
     }
 
     onTransferComponentSelected();
@@ -674,13 +702,31 @@ export function renderTransfersPanel() {
 }
 
 export function onTransferSourceChange() {
-    renderTransfersPanel();
+    const srcMod = document.getElementById("trSourceModulo")?.value || "";
+    const sel = document.getElementById("trComponentSelect");
+    if (!sel) return;
+
+    const assignedItems = appState.componentes
+        .filter(c => !isNoAplicaComponent(c) && (!srcMod || srcMod === "ALL" || c.modulo === srcMod))
+        .sort((a, b) => a.modulo.localeCompare(b.modulo) || Number(a.estacion) - Number(b.estacion));
+
+    sel.innerHTML = `<option value="" selected disabled>Seleccione una opción</option>` + (
+        assignedItems.length
+            ? assignedItems.map(c => `<option value="${c.id}">${c.modulo} • ${formatStationLabel(c.estacion)} — ${c.tipo_componente} (${c.numero_serie})</option>`).join("")
+            : `<option value="" disabled>No hay componentes asignados en este filtro</option>`
+    );
+    sel.value = "";
+    onTransferComponentSelected();
 }
 
 export function onTransferComponentSelected() {
-    const id = document.getElementById("trComponentSelect")?.value;
+    const id = document.getElementById("trComponentSelect")?.value || "";
     const hint = document.getElementById("trCurrentAssignmentHint");
     if (!hint) return;
+    if (!id) {
+        hint.textContent = "Seleccione una opción en Componente Asignado";
+        return;
+    }
     const comp = appState.componentes.find(c => c.id === id);
     if (!comp) {
         hint.textContent = "";
@@ -690,23 +736,33 @@ export function onTransferComponentSelected() {
 }
 
 export function onTransferActionChange() {
-    const action = document.getElementById("trActionType")?.value || "station";
+    const actionSel = document.getElementById("trActionType");
+    ensureTransferActionPlaceholder(actionSel);
+    const action = actionSel?.value || "";
     document.getElementById("trStationTargetBox")?.classList.toggle("d-none", action !== "station");
     document.getElementById("trStockTargetBox")?.classList.toggle("d-none", action !== "stock");
     if (action === "station") updateTransferTargetHint();
 }
 
 export function onTransferTargetModuloChange() {
-    const mod = document.getElementById("trTargetModulo").value;
-    fillStationOptions(document.getElementById("trTargetEstacion"), mod, { selectedValue: 0 });
+    const mod = document.getElementById("trTargetModulo")?.value || "";
+    fillStationOptions(document.getElementById("trTargetEstacion"), mod, {
+        includePlaceholder: Boolean(mod)
+    });
     updateTransferTargetHint();
 }
 
 export function updateTransferTargetHint() {
-    const mod = document.getElementById("trTargetModulo")?.value;
-    const est = Number(document.getElementById("trTargetEstacion")?.value ?? 0);
+    const mod = document.getElementById("trTargetModulo")?.value || "";
+    const rawEst = document.getElementById("trTargetEstacion")?.value ?? "";
     const hint = document.getElementById("trTargetOperatorHint");
-    if (!hint || !mod) return;
+    if (!hint) return;
+    if (!mod || rawEst === "") {
+        hint.textContent = "Seleccione una opción en Módulo Destino y Estación Destino";
+        hint.className = "text-muted d-block mt-1 fw-semibold";
+        return;
+    }
+    const est = Number(rawEst);
     const op = getOperatorByStation(mod, est);
     hint.textContent = op
         ? `Usuario destino: ${op.nombre_completo} (${op.correo_institucional})`
@@ -721,21 +777,36 @@ export function onTrStockStatusChange() {
 
 export async function submitDirectTransfer(e, refreshAdminUI) {
     e.preventDefault();
-    const compId = document.getElementById("trComponentSelect").value;
+    const compId = document.getElementById("trComponentSelect")?.value || "";
+    if (!compId) {
+        alert("Seleccione una opción en Componente Asignado.");
+        return;
+    }
+
     const idx = appState.componentes.findIndex(c => c.id === compId);
     if (idx === -1) {
         alert("Selecciona un componente asignado válido.");
         return;
     }
 
+    const action = document.getElementById("trActionType")?.value || "";
+    if (!action) {
+        alert("Seleccione una opción en Tipo de Movimiento.");
+        return;
+    }
+
     const comp = appState.componentes[idx];
-    const action = document.getElementById("trActionType").value;
     const motivo = document.getElementById("trMotivo").value.trim();
     const origenTexto = formatTransferOriginLabel(comp);
 
     if (action === "station") {
-        const targetModulo = document.getElementById("trTargetModulo").value;
-        const targetEstacion = Number(document.getElementById("trTargetEstacion").value);
+        const targetModulo = document.getElementById("trTargetModulo")?.value || "";
+        const rawTargetEst = document.getElementById("trTargetEstacion")?.value ?? "";
+        if (!targetModulo || rawTargetEst === "") {
+            alert("Seleccione una opción en Módulo Destino y Estación Destino.");
+            return;
+        }
+        const targetEstacion = Number(rawTargetEst);
         if (comp.modulo === targetModulo && Number(comp.estacion) === targetEstacion) {
             alert("El destino seleccionado es la misma estación y módulo actual.");
             return;
