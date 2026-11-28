@@ -191,21 +191,39 @@ export function refreshAdminUI({ preserveSelection = false } = {}) {
     document.getElementById("cfg-050354").value = appState.estaciones["050354"] ?? 0;
     onAreaConfigSelectChange();
 
-    const opModVal = preserveSelection ? normalizeUnitKey(document.getElementById("opRegModulo").value) : "050351";
-    const opEstVal = preserveSelection ? Number(document.getElementById("opRegEstacion").value) : (isDistrictArea(opModVal) ? 1 : 0);
+    const isEditingOp = Boolean(document.getElementById("editOpId")?.value);
+    const opModVal = preserveSelection ? normalizeUnitKey(document.getElementById("opRegModulo").value) : "";
+    const opEstVal = preserveSelection && document.getElementById("opRegEstacion").value !== ""
+        ? Number(document.getElementById("opRegEstacion").value)
+        : "";
 
     populateUnitSelect(document.getElementById("adminFilterModulo"), { includeAll: true });
     populateUnitSelect(document.getElementById("filterOpModulo"), { includeAll: true });
     populateUnitSelect(document.getElementById("compModulo"));
-    populateUnitSelect(document.getElementById("opRegModulo"));
+    populateUnitSelect(document.getElementById("opRegModulo"), { includePlaceholder: !isEditingOp });
     populateUnitSelect(document.getElementById("assignStockModulo"));
     populateUnitSelect(document.getElementById("trSourceModulo"), { includeAll: true, allLabel: "Todos los Modulos y Areas" });
     populateUnitSelect(document.getElementById("trTargetModulo"));
 
     populateFilterDropdown();
 
-    document.getElementById("opRegModulo").value = opModVal;
-    fillStationOptions(document.getElementById("opRegEstacion"), opModVal, { includeRoleHint: true, selectedValue: opEstVal });
+    if (isEditingOp && opModVal) {
+        document.getElementById("opRegModulo").value = opModVal;
+        fillStationOptions(document.getElementById("opRegEstacion"), opModVal, {
+            includeRoleHint: true,
+            selectedValue: opEstVal !== "" ? opEstVal : null
+        });
+    } else if (preserveSelection && opModVal) {
+        document.getElementById("opRegModulo").value = opModVal;
+        fillStationOptions(document.getElementById("opRegEstacion"), opModVal, {
+            includeRoleHint: true,
+            includePlaceholder: opEstVal === "",
+            selectedValue: opEstVal !== "" ? opEstVal : null
+        });
+    } else {
+        document.getElementById("opRegModulo").value = "";
+        fillStationOptions(document.getElementById("opRegEstacion"), "", { includePlaceholder: true });
+    }
     updateOpRoleHint();
 
     renderAdminInventoryGrouped();
@@ -219,18 +237,26 @@ export function refreshAdminUI({ preserveSelection = false } = {}) {
 // ==================== OPERADORES ====================
 export function onOpRegModuloChange() {
     const modulo = normalizeUnitKey(document.getElementById("opRegModulo").value);
-    const defaultEst = isDistrictArea(modulo) ? 1 : 0;
     fillStationOptions(document.getElementById("opRegEstacion"), modulo, {
         includeRoleHint: true,
-        selectedValue: defaultEst
+        includePlaceholder: true
     });
     updateOpRoleHint();
 }
 
 export function updateOpRoleHint() {
-    const modulo = normalizeUnitKey(document.getElementById("opRegModulo").value);
-    const est = Number(document.getElementById("opRegEstacion").value);
+    const rawMod = document.getElementById("opRegModulo").value;
+    const rawEst = document.getElementById("opRegEstacion").value;
     const hint = document.getElementById("opRoleHint");
+
+    if (!rawMod || rawEst === "") {
+        hint.textContent = "Seleccione una opción en Módulo y Estación / Puesto";
+        hint.className = "text-muted";
+        return;
+    }
+
+    const modulo = normalizeUnitKey(rawMod);
+    const est = Number(rawEst);
 
     if (isDistrictArea(modulo)) {
         hint.textContent = `Integrante de ${formatUnitLabel(modulo)} (Puesto ${est || 1})`;
@@ -250,8 +276,16 @@ export function updateOpRoleHint() {
 export async function saveOperator(e) {
     e.preventDefault();
     const editId = document.getElementById("editOpId").value;
-    const modulo = normalizeUnitKey(document.getElementById("opRegModulo").value);
-    const estacion = Number(document.getElementById("opRegEstacion").value);
+    const rawModulo = document.getElementById("opRegModulo").value;
+    const rawEstacion = document.getElementById("opRegEstacion").value;
+
+    if (!rawModulo || rawEstacion === "") {
+        alert("Seleccione una opción en Módulo y Estación / Puesto antes de guardar.");
+        return;
+    }
+
+    const modulo = normalizeUnitKey(rawModulo);
+    const estacion = Number(rawEstacion);
     const nombre_completo = document.getElementById("opRegNombre").value.trim();
     const telefono = document.getElementById("opRegTelefono").value.trim();
     const correo_institucional = document.getElementById("opRegCorreo").value.trim().toLowerCase();
@@ -296,8 +330,8 @@ export async function saveOperator(e) {
     }
 
     await saveState();
-    resetOperatorForm({ keepModulo: modulo, keepEstacion: estacion });
-    refreshAdminUI({ preserveSelection: true });
+    resetOperatorForm();
+    refreshAdminUI({ preserveSelection: false });
 }
 
 export function editOperator(id) {
@@ -330,10 +364,7 @@ export function editOperator(id) {
     document.getElementById("btnCancelEditOp").classList.remove("d-none");
 }
 
-export function resetOperatorForm({ keepModulo = null, keepEstacion = null } = {}) {
-    const modToKeep = normalizeUnitKey(keepModulo ?? document.getElementById("opRegModulo").value);
-    const estToKeep = keepEstacion ?? (isDistrictArea(modToKeep) ? 1 : 0);
-
+export function resetOperatorForm() {
     document.getElementById("operatorForm").reset();
     document.getElementById("editOpId").value = "";
     document.getElementById("opFotoInput").value = "";
@@ -344,12 +375,9 @@ export function resetOperatorForm({ keepModulo = null, keepEstacion = null } = {
     document.getElementById("opFormTitle").innerHTML = `<i class="bi bi-person-plus-fill text-danger me-2"></i>Registrar Operador / Responsable`;
     document.getElementById("btnCancelEditOp").classList.add("d-none");
 
-    populateUnitSelect(document.getElementById("opRegModulo"));
-    document.getElementById("opRegModulo").value = modToKeep;
-    fillStationOptions(document.getElementById("opRegEstacion"), modToKeep, {
-        includeRoleHint: true,
-        selectedValue: estToKeep
-    });
+    populateUnitSelect(document.getElementById("opRegModulo"), { includePlaceholder: true });
+    document.getElementById("opRegModulo").value = "";
+    fillStationOptions(document.getElementById("opRegEstacion"), "", { includePlaceholder: true });
     updateOpRoleHint();
 }
 
