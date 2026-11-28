@@ -195,11 +195,11 @@ export function sortAlphaEs(arr) {
 
 export function normalizeUnitKey(val) {
     const raw = String(val || "").trim();
-    if (!raw) return "050351";
+    if (!raw) return "";
     if (raw === "500351") return "050351";
     if (MAC_MODULES.includes(raw)) return raw;
 
-    const norm = normalizeText(raw).replace(/[\s-]+/g, "_");
+    const norm = normalizeText(raw).replace(/[\s-]+/g, "_").replace(/^00+/, "");
     if (norm === "050351" || norm === "50351" || norm === "500351" || norm.includes("050351")) return "050351";
     if (norm === "050353" || norm === "50353" || norm.includes("050353")) return "050353";
     if (norm === "050354" || norm === "50354" || norm.includes("050354")) return "050354";
@@ -225,6 +225,7 @@ export function getDistrictAreaMeta(unitKey) {
 
 export function formatUnitLabel(unitKey, { short = false } = {}) {
     const key = normalizeUnitKey(unitKey);
+    if (!key) return "";
     if (MAC_MODULES.includes(key)) {
         return short ? `MAC ${key}` : `Módulo ${key}`;
     }
@@ -235,10 +236,19 @@ export function formatUnitLabel(unitKey, { short = false } = {}) {
     return key;
 }
 
-export function populateUnitSelect(selectEl, { includeAll = false, allLabel = "Todos los Módulos y Áreas" } = {}) {
+export function populateUnitSelect(selectEl, {
+    includeAll = false,
+    allLabel = "Todos los Módulos y Áreas",
+    includePlaceholder = false,
+    placeholderLabel = "Seleccione una opción"
+} = {}) {
     if (!selectEl) return;
-    const prevVal = normalizeUnitKey(selectEl.value || "");
+    const prevVal = includePlaceholder ? "" : normalizeUnitKey(selectEl.value || "");
     const options = [];
+
+    if (includePlaceholder) {
+        options.push(`<option value="" selected disabled>${placeholderLabel}</option>`);
+    }
 
     if (includeAll) {
         options.push(`<option value="ALL">${allLabel}</option>`);
@@ -253,6 +263,11 @@ export function populateUnitSelect(selectEl, { includeAll = false, allLabel = "T
     });
 
     selectEl.innerHTML = options.join("");
+
+    if (includePlaceholder) {
+        selectEl.value = "";
+        return;
+    }
 
     if (includeAll && (selectEl.value === "ALL" || !prevVal)) {
         selectEl.value = "ALL";
@@ -303,11 +318,28 @@ export function formatStationLabel(estacion, includeRoleHint = false, unitKey = 
     return op ? `${base} (${op.nombre_completo})` : base;
 }
 
-export function fillStationOptions(selectEl, unitKey, { includeRoleHint = false, onlyUserName = false, selectedValue = null } = {}) {
+export function fillStationOptions(selectEl, unitKey, {
+    includeRoleHint = false,
+    onlyUserName = false,
+    selectedValue = null,
+    includePlaceholder = false,
+    placeholderLabel = "Seleccione una opción"
+} = {}) {
     if (!selectEl) return;
+
+    if (!unitKey) {
+        selectEl.innerHTML = `<option value="" selected disabled>${placeholderLabel}</option>`;
+        selectEl.value = "";
+        return;
+    }
+
     const key = normalizeUnitKey(unitKey);
     const count = getConfiguredStationsCount(key);
     const options = [];
+
+    if (includePlaceholder) {
+        options.push(`<option value="" selected disabled>${placeholderLabel}</option>`);
+    }
 
     const buildLabel = (slotNum) => {
         if (onlyUserName) {
@@ -331,6 +363,11 @@ export function fillStationOptions(selectEl, unitKey, { includeRoleHint = false,
     }
 
     selectEl.innerHTML = options.join("");
+
+    if (includePlaceholder && (selectedValue === null || selectedValue === undefined || selectedValue === "")) {
+        selectEl.value = "";
+        return;
+    }
 
     const targetVal = selectedValue !== null && selectedValue !== undefined
         ? String(Number(selectedValue))
