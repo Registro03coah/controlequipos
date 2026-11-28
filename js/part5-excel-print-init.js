@@ -644,10 +644,10 @@ export async function importInventoryExcel(event) {
             await saveState();
             refreshAdminUI();
             alert(`Importacion completada.
-• Equipos nuevos: ${added}
-• Equipos actualizados: ${updated}
-• Operadores/puestos procesados: ${opsUpserted}
-• Omitidos: ${skipped}`);
+- Equipos nuevos: ${added}
+- Equipos actualizados: ${updated}
+- Operadores/puestos procesados: ${opsUpserted}
+- Omitidos: ${skipped}`);
         } catch (err) {
             alert("Error al leer el archivo Excel/CSV: " + err.message);
         } finally {
@@ -790,11 +790,11 @@ Object.assign(window, {
 
 // ==================== INICIALIZACIÓN DE LA APLICACIÓN ====================
 window.addEventListener("DOMContentLoaded", () => {
-    populateUnitSelect(document.getElementById("loginModulo"));
+    populateUnitSelect(document.getElementById("loginModulo"), { includePlaceholder: true });
     populateUnitSelect(document.getElementById("adminFilterModulo"), { includeAll: true });
-    populateUnitSelect(document.getElementById("trSourceModulo"), { includeAll: true, allLabel: "Todos los Modulos y Areas" });
-    populateUnitSelect(document.getElementById("trTargetModulo"));
-    populateUnitSelect(document.getElementById("opRegModulo"));
+    populateUnitSelect(document.getElementById("trSourceModulo"), { includeAll: true, allLabel: "Todos los Modulos y Areas", includePlaceholder: true });
+    populateUnitSelect(document.getElementById("trTargetModulo"), { includePlaceholder: true });
+    populateUnitSelect(document.getElementById("opRegModulo"), { includePlaceholder: true });
     populateUnitSelect(document.getElementById("filterOpModulo"), { includeAll: true });
     populateUnitSelect(document.getElementById("assignStockModulo"));
     populateUnitSelect(document.getElementById("compModulo"));
