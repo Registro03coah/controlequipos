@@ -12,6 +12,8 @@ import {
     setHtml5QrCode,
     setTargetScannerInputId,
     normalizeText,
+    normalizeUnitKey,
+    formatUnitLabel,
     sortAlphaEs,
     isNoAplicaComponent,
     countRealComponents,
@@ -117,7 +119,7 @@ export function updateCpuLinkSelector(currentSerieValue = "") {
     const cpus = getAvailableCpusForStation(modulo, estacion);
     const valUpper = String(currentSerieValue || inputEl.value || "").trim().toUpperCase();
 
-    selectEl.innerHTML = `<option value="">-- Seleccionar CPU en ${modulo} / ${formatStationLabel(estacion)} --</option>` +
+    selectEl.innerHTML = `<option value="">-- Seleccionar CPU en ${modulo} / ${formatStationLabel(estacion, false, modulo)} --</option>` +
         cpus.map(cpu => `<option value="${cpu.numero_serie}">${cpu.numero_serie} (${cpu.marca} ${cpu.modelo})</option>`).join("");
 
     if (valUpper) {
@@ -340,7 +342,7 @@ export async function saveComponentFromModal(e, hooks = {}) {
                  c.id !== editId
         );
         if (dup) {
-            alert(`El numero de serie "${numero_serie}" ya esta registrado en ${dup.modulo} - ${formatStationLabel(dup.estacion)}.`);
+            alert(`El numero de serie "${numero_serie}" ya esta registrado en ${dup.modulo} - ${formatStationLabel(dup.estacion, false, dup.modulo)}.`);
             return;
         }
 
@@ -406,6 +408,21 @@ export async function saveComponentFromModal(e, hooks = {}) {
 }
 
 // ==================== RENDERIZADO AGRUPADO, FILTROS Y ESCÁNER ====================
+function compareComponentsByLocation(a, b) {
+    const modA = normalizeUnitKey(a?.modulo || "");
+    const modB = normalizeUnitKey(b?.modulo || "");
+    const modCmp = modA.localeCompare(modB, "es", { numeric: true, sensitivity: "base" });
+    if (modCmp !== 0) return modCmp;
+
+    const estA = Number(a?.estacion ?? 0);
+    const estB = Number(b?.estacion ?? 0);
+    if (estA !== estB) return estA - estB;
+
+    const serieA = String(a?.numero_serie || "");
+    const serieB = String(b?.numero_serie || "");
+    return serieA.localeCompare(serieB, "es", { numeric: true, sensitivity: "base" });
+}
+
 export function groupComponentsByType(list) {
     const map = new Map();
     list.forEach(c => {
@@ -413,7 +430,9 @@ export function groupComponentsByType(list) {
         if (!map.has(key)) map.set(key, []);
         map.get(key).push(c);
     });
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0], "es", { sensitivity: "base" }));
+    return Array.from(map.entries())
+        .sort((a, b) => a[0].localeCompare(b[0], "es", { sensitivity: "base" }))
+        .map(([groupName, groupItems]) => [groupName, [...groupItems].sort(compareComponentsByLocation)]);
 }
 
 export function renderGroupedCardsHtml(items, { showLocation = false } = {}) {
@@ -446,7 +465,8 @@ export function renderGroupedCardsHtml(items, { showLocation = false } = {}) {
                     </thead>
                     <tbody>
                         ${groupItems.map(c => {
-                            const op = getOperatorByStation(c.modulo, c.estacion);
+                            const modKey = normalizeUnitKey(c.modulo);
+                            const op = getOperatorByStation(modKey, c.estacion);
                             const isServer = Number(c.estacion) === 0;
                             const isNA = isNoAplicaComponent(c);
                             const itemIcon = getComponentIcon(c.tipo_componente);
@@ -464,8 +484,8 @@ export function renderGroupedCardsHtml(items, { showLocation = false } = {}) {
                                         </td>
                                         ${showLocation ? `
                                             <td>
-                                                <span class="badge bg-secondary">${c.modulo}</span><br>
-                                                <small class="${isServer ? "text-primary fw-semibold" : ""}">${formatStationLabel(c.estacion)}</small>
+                                                <span class="badge bg-secondary">${formatUnitLabel(modKey, { short: true })}</span><br>
+                                                <small class="${isServer ? "text-primary fw-semibold" : ""}">${formatStationLabel(c.estacion, false, modKey)}</small>
                                             </td>
                                             <td>
                                                 ${op
@@ -514,8 +534,8 @@ export function renderGroupedCardsHtml(items, { showLocation = false } = {}) {
                                     </td>
                                     ${showLocation ? `
                                         <td>
-                                            <span class="badge bg-dark">${c.modulo}</span><br>
-                                            <small class="fw-bold ${isServer ? "text-primary" : ""}">${formatStationLabel(c.estacion)}</small>
+                                            <span class="badge bg-dark">${formatUnitLabel(modKey, { short: true })}</span><br>
+                                            <small class="fw-bold ${isServer ? "text-primary" : ""}">${formatStationLabel(c.estacion, false, modKey)}</small>
                                         </td>
                                         <td>
                                             ${op
@@ -583,7 +603,7 @@ function renderStockSectionBlock(items, { title, badgeClass, headerBg, emptyText
                             return `
                                 <tr>
                                     <td>
-                                        <span class="badge bg-dark">${s.origen || "—"}</span>
+                                        <span class="badge bg-dark">${formatUnitLabel(s.origen || "—", { short: true })}</span>
                                         ${s.destino ? `<div class="small fw-semibold text-primary mt-1">${s.destino}</div>` : ""}
                                     </td>
                                     <td class="fw-semibold">
@@ -663,23 +683,60 @@ export function populateFilterDropdown() {
         const match = [...filterType.options].find(o => normalizeText(o.value) === currFilter);
         if (match) filterType.value = match.value;
     }
+
+    const personSel = document.getElementById("adminFilterPersona");
+    if (personSel) {
+        const currPerson = normalizeText(personSel.value);
+        const namesSet = new Set();
+
+        (appState.operadores || []).forEach(op => {
+            const n = String(op?.nombre_completo || "").trim();
+            if (n) namesSet.add(n);
+        });
+
+        (appState.componentes || []).forEach(c => {
+            const op = getOperatorByStation(c.modulo, c.estacion);
+            const n = String(op?.nombre_completo || "").trim();
+            if (n) namesSet.add(n);
+        });
+
+        const sortedNames = Array.from(namesSet).sort((a, b) =>
+            a.localeCompare(b, "es", { sensitivity: "base" })
+        );
+
+        personSel.innerHTML = `<option value="ALL">Todas las Personas</option>` +
+            sortedNames.map(n => `<option value="${n}">${n}</option>`).join("");
+
+        if (currPerson && currPerson !== "all") {
+            const match = [...personSel.options].find(o => normalizeText(o.value) === currPerson);
+            if (match) personSel.value = match.value;
+        }
+    }
 }
 
-export function renderAdminInventoryGrouped() {
-    const fMod = document.getElementById("adminFilterModulo").value;
-    const fTipo = document.getElementById("adminFilterTipo").value;
-    const search = normalizeText(document.getElementById("adminSearchInput").value);
+function getFilteredInventoryData() {
+    const fMod = document.getElementById("adminFilterModulo")?.value || "ALL";
+    const fTipo = document.getElementById("adminFilterTipo")?.value || "ALL";
+    const fPersona = document.getElementById("adminFilterPersona")?.value || "ALL";
+    const search = normalizeText(document.getElementById("adminSearchInput")?.value || "");
     const terms = search ? search.split(/\s+/).filter(Boolean) : [];
+    const personNorm = normalizeText(fPersona);
 
-    const filteredAssigned = appState.componentes.filter(c => {
-        if (fMod !== "ALL" && c.modulo !== fMod) return false;
+    const filteredAssigned = (appState.componentes || []).filter(c => {
+        if (fMod !== "ALL" && normalizeUnitKey(c.modulo) !== normalizeUnitKey(fMod)) return false;
         if (fTipo !== "ALL" && normalizeText(c.tipo_componente) !== normalizeText(fTipo)) return false;
+
+        const op = getOperatorByStation(c.modulo, c.estacion);
+        const opName = op ? String(op.nombre_completo || "").trim() : "";
+
+        if (fPersona !== "ALL") {
+            if (!opName || normalizeText(opName) !== personNorm) return false;
+        }
+
         if (terms.length) {
             const isNA = isNoAplicaComponent(c);
-            const op = getOperatorByStation(c.modulo, c.estacion);
-            const opName = op ? op.nombre_completo : "";
             const estNum = Number(c.estacion);
-            const estLabel = formatStationLabel(estNum);
+            const estLabel = formatStationLabel(estNum, false, c.modulo);
             const estAliases = estNum === 0
                 ? `0 estacion 0 est 0 e0 servidor`
                 : `${estNum} estacion ${estNum} est ${estNum} e${estNum}`;
@@ -692,7 +749,7 @@ export function renderAdminInventoryGrouped() {
             if (!terms.every(term => haystack.includes(term))) return false;
         }
         return true;
-    });
+    }).sort(compareComponentsByLocation);
 
     const stockList = appState.stock_resguardo || [];
     const isDesincRecord = (s) =>
@@ -705,8 +762,13 @@ export function renderAdminInventoryGrouped() {
         if (onlyDesinc && !desinc) return false;
         if (!onlyDesinc && desinc) return false;
 
-        if (fMod !== "ALL" && s.origen !== fMod) return false;
+        if (fMod !== "ALL" && normalizeUnitKey(s.origen) !== normalizeUnitKey(fMod)) return false;
         if (fTipo !== "ALL" && normalizeText(s.descripcion) !== normalizeText(fTipo)) return false;
+
+        if (fPersona !== "ALL") {
+            const hayPerson = normalizeText(`${s.destino || ""} ${s.observaciones || ""}`);
+            if (!hayPerson.includes(personNorm)) return false;
+        }
 
         if (terms.length) {
             const haystack = normalizeText(
@@ -719,8 +781,23 @@ export function renderAdminInventoryGrouped() {
         return true;
     });
 
-    const filteredStock = filterStockItems(false);
-    const filteredDesinc = filterStockItems(true);
+    return {
+        fMod,
+        fTipo,
+        fPersona,
+        search,
+        filteredAssigned,
+        filteredStock: filterStockItems(false),
+        filteredDesinc: filterStockItems(true)
+    };
+}
+
+export function renderAdminInventoryGrouped() {
+    const {
+        filteredAssigned,
+        filteredStock,
+        filteredDesinc
+    } = getFilteredInventoryData();
 
     const assignedHtml = `
         <div class="mb-4">
@@ -754,6 +831,145 @@ export function renderAdminInventoryGrouped() {
         assignedHtml + stockBlockHtml + desincBlockHtml;
 }
 
+export function printFilteredInventory() {
+    const {
+        fMod,
+        fTipo,
+        fPersona,
+        search,
+        filteredAssigned,
+        filteredStock,
+        filteredDesinc
+    } = getFilteredInventoryData();
+
+    const filterSummaryParts = [
+        fMod !== "ALL" ? `Módulo/Área: ${formatUnitLabel(fMod)}` : "Módulo/Área: Todos",
+        fTipo !== "ALL" ? `Componente: ${fTipo}` : "Componente: Todos",
+        fPersona !== "ALL" ? `Persona: ${fPersona}` : "Persona: Todas",
+        search ? `Búsqueda: "${search}"` : ""
+    ].filter(Boolean);
+
+    const assignedRowsHtml = filteredAssigned.length
+        ? filteredAssigned.map(c => {
+            const isNA = isNoAplicaComponent(c);
+            const op = getOperatorByStation(c.modulo, c.estacion);
+            const extraSeries = [
+                c.serie_cpu_vinculada ? `CPU: ${c.serie_cpu_vinculada}` : "",
+                c.serie_lente ? `Lente: ${c.serie_lente}` : "",
+                c.serie_docking ? `Docking: ${c.serie_docking}` : ""
+            ].filter(Boolean).join(" • ");
+
+            return `
+                <tr>
+                    <td><strong>${formatUnitLabel(c.modulo, { short: true })}</strong><br><small>${formatStationLabel(c.estacion, false, c.modulo)}</small></td>
+                    <td>${op ? op.nombre_completo : "Sin asignar"}</td>
+                    <td><strong>${c.tipo_componente}</strong>${extraSeries ? `<br><small>${extraSeries}</small>` : ""}</td>
+                    <td>${isNA ? "No aplica" : `${c.marca} ${c.modelo}`}</td>
+                    <td style="font-family:monospace;">${isNA ? "NO APLICA" : c.numero_serie}${c.inventario_ine ? `<br><small>INE: ${c.inventario_ine}</small>` : ""}</td>
+                    <td>${isNA ? "No Aplica" : c.estado_fisico}</td>
+                </tr>
+            `;
+        }).join("")
+        : `<tr><td colspan="6" style="text-align:center; color:#64748b;">Sin equipos asignados con el filtro actual.</td></tr>`;
+
+    const stockRowsHtml = filteredStock.length
+        ? filteredStock.map(s => `
+            <tr>
+                <td><strong>${formatUnitLabel(s.origen || "—", { short: true })}</strong>${s.destino ? `<br><small>${s.destino}</small>` : ""}</td>
+                <td><strong>${s.descripcion}</strong>${s.observaciones ? `<br><small>${s.observaciones}</small>` : ""}</td>
+                <td>${s.marca} ${s.modelo}</td>
+                <td style="font-family:monospace;">${s.numero_serie}${s.inventario_ine ? `<br><small>INE: ${s.inventario_ine}</small>` : ""}</td>
+                <td>${s.estatus || "Stock"}</td>
+            </tr>
+        `).join("")
+        : `<tr><td colspan="5" style="text-align:center; color:#64748b;">Sin equipos en Stock / Resguardo con el filtro actual.</td></tr>`;
+
+    const desincRowsHtml = filteredDesinc.length
+        ? filteredDesinc.map(s => `
+            <tr>
+                <td><strong>${formatUnitLabel(s.origen || "—", { short: true })}</strong>${s.destino ? `<br><small>${s.destino}</small>` : ""}</td>
+                <td><strong>${s.descripcion}</strong>${s.observaciones ? `<br><small>${s.observaciones}</small>` : ""}</td>
+                <td>${s.marca} ${s.modelo}</td>
+                <td style="font-family:monospace;">${s.numero_serie}${s.inventario_ine ? `<br><small>INE: ${s.inventario_ine}</small>` : ""}</td>
+                <td>${s.fecha_desincorporacion || "—"}<br><small>${s.oficio_desincorporacion || ""}</small></td>
+            </tr>
+        `).join("")
+        : `<tr><td colspan="5" style="text-align:center; color:#64748b;">Sin equipos desincorporados con el filtro actual.</td></tr>`;
+
+    const html = `
+        <div>
+            <div style="border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:12px;">
+                <div style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; color:#64748b;">
+                    03 Junta Distrital Ejecutiva • Coahuila — Registro Federal de Electores
+                </div>
+                <h5 style="margin:2px 0 4px 0; font-weight:700;">Reporte de Inventario Filtrado</h5>
+                <div style="font-size:0.88rem; color:#334155;">${filterSummaryParts.join("  |  ")}</div>
+                <div style="font-size:0.78rem; color:#64748b; margin-top:2px;">Generado: ${new Date().toLocaleString("es-MX")}</div>
+            </div>
+
+            <div class="print-box">
+                <div class="print-box-title">Equipos Asignados (${countRealComponents(filteredAssigned)} equipos)</div>
+                <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Módulo / Estación</th>
+                            <th>Persona / Responsable</th>
+                            <th>Componente</th>
+                            <th>Marca / Modelo</th>
+                            <th>Serie / Inv. INE</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>${assignedRowsHtml}</tbody>
+                </table>
+            </div>
+
+            <div class="print-box">
+                <div class="print-box-title">Stock / Resguardo (${filteredStock.length})</div>
+                <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Origen / Destino</th>
+                            <th>Descripción</th>
+                            <th>Marca / Modelo</th>
+                            <th>Serie / Inv. INE</th>
+                            <th>Estatus</th>
+                        </tr>
+                    </thead>
+                    <tbody>${stockRowsHtml}</tbody>
+                </table>
+            </div>
+
+            <div class="print-box">
+                <div class="print-box-title">Desincorporados (${filteredDesinc.length})</div>
+                <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Origen / Destino</th>
+                            <th>Descripción</th>
+                            <th>Marca / Modelo</th>
+                            <th>Serie / Inv. INE</th>
+                            <th>Fecha / Oficio</th>
+                        </tr>
+                    </thead>
+                    <tbody>${desincRowsHtml}</tbody>
+                </table>
+            </div>
+        </div>
+    `;
+
+    const modalArea = document.getElementById("printFormatArea");
+    const sheetArea = document.getElementById("printSheetContainer");
+    const titleEl = document.getElementById("printModalHeaderTitle");
+    if (titleEl) {
+        titleEl.innerHTML = `<i class="bi bi-printer me-2"></i>Reporte de Inventario Filtrado`;
+    }
+    if (modalArea) modalArea.innerHTML = html;
+    if (sheetArea) sheetArea.innerHTML = html;
+
+    new bootstrap.Modal(document.getElementById("printModal")).show();
+}
+
 export function switchOpTab(tab, persistSessionFn) {
     setActiveOpTab(tab);
     if (typeof persistSessionFn === "function") persistSessionFn();
@@ -766,18 +982,18 @@ export function switchOpTab(tab, persistSessionFn) {
 export function refreshOperatorUI(openPrintFaultFormatFn) {
     const { modulo, estacion, operator } = currentUser;
     document.getElementById("opCardPhoto").src = operator.foto_url || DEFAULT_AVATAR;
-    document.getElementById("opCardModulo").textContent = modulo;
-    document.getElementById("opCardEstacion").textContent = Number(estacion) === 0 ? "Estacion 0 • Servidor" : `Estacion ${estacion}`;
+    document.getElementById("opCardModulo").textContent = formatUnitLabel(modulo, { short: true });
+    document.getElementById("opCardEstacion").textContent = formatStationLabel(estacion, false, modulo);
     document.getElementById("opCardName").textContent = operator.nombre_completo;
     document.getElementById("opCardPhone").textContent = operator.telefono;
     document.getElementById("opCardEmail").textContent = operator.correo_institucional;
 
-    const myComps = appState.componentes.filter(c => c.modulo === modulo && Number(c.estacion) === Number(estacion));
+    const myComps = appState.componentes.filter(c => normalizeUnitKey(c.modulo) === normalizeUnitKey(modulo) && Number(c.estacion) === Number(estacion));
     const realCount = countRealComponents(myComps);
     document.getElementById("opTotalComponents").textContent = `${realCount} ${realCount === 1 ? "equipo" : "equipos"}`;
     document.getElementById("opGroupedComponentsContainer").innerHTML = renderGroupedCardsHtml(myComps, { showLocation: false });
 
-    const myFaults = appState.tickets_fallas.filter(f => f.modulo === modulo && Number(f.estacion) === Number(estacion));
+    const myFaults = appState.tickets_fallas.filter(f => normalizeUnitKey(f.modulo) === normalizeUnitKey(modulo) && Number(f.estacion) === Number(estacion));
     const activeMyFaults = myFaults.filter(f => f.estatus_ticket !== "Finalizada");
     document.getElementById("opFaultCountBadge").textContent = activeMyFaults.length;
 
