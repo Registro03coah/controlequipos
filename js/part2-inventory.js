@@ -831,6 +831,14 @@ export function renderAdminInventoryGrouped() {
         assignedHtml + stockBlockHtml + desincBlockHtml;
 }
 
+function escapePrintHtml(val) {
+    return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
 export function printFilteredInventory() {
     const {
         fMod,
@@ -842,118 +850,187 @@ export function printFilteredInventory() {
         filteredDesinc
     } = getFilteredInventoryData();
 
-    const filterSummaryParts = [
-        fMod !== "ALL" ? `Módulo/Área: ${formatUnitLabel(fMod)}` : "Módulo/Área: Todos",
-        fTipo !== "ALL" ? `Componente: ${fTipo}` : "Componente: Todos",
-        fPersona !== "ALL" ? `Persona: ${fPersona}` : "Persona: Todas",
-        search ? `Búsqueda: "${search}"` : ""
-    ].filter(Boolean);
+    const logoINE = "./logo-ine.png";
+    const nowStr = new Date().toLocaleLocaleString("es-MX");
+    const folioRef = `MI-${new Date().getFullYear()}-${String((appState.historial_traspasos || []).length + 1).padStart(3, "0")}`;
 
-    const assignedRowsHtml = filteredAssigned.length
-        ? filteredAssigned.map(c => {
-            const isNA = isNoAplicaComponent(c);
+    const areaUnidadTexto = fMod !== "ALL"
+        ? `${formatUnitLabel(fMod, { short: true })} — VOCALIA DEL REGISTRO FEDERAL DE ELECTORES`
+        : "VOCALIA DEL REGISTRO FEDERAL DE ELECTORES";
+
+    const personaEntrega = fPersona !== "ALL" ? fPersona : "";
+    const filterNote = [
+        fTipo !== "ALL" ? `Componente: ${fTipo}` : "",
+        fPersona !== "ALL" ? `Resguardante: ${fPersona}` : "",
+        search ? `Filtro: "${search}"` : ""
+    ].filter(Boolean).join("  |  ");
+
+    const realAssigned = filteredAssigned.filter(c => !isNoAplicaComponent(c));
+
+    const assignedRowsHtml = realAssigned.length
+        ? realAssigned.map(c => {
             const op = getOperatorByStation(c.modulo, c.estacion);
-            const extraSeries = [
+            const descParts = [
+                c.tipo_componente,
+                c.marca,
+                c.modelo,
+                `${formatUnitLabel(c.modulo, { short: true })} (${formatStationLabel(c.estacion, false, c.modulo)})`,
+                op && fPersona === "ALL" ? `Resp.: ${op.nombre_completo}` : "",
                 c.serie_cpu_vinculada ? `CPU: ${c.serie_cpu_vinculada}` : "",
                 c.serie_lente ? `Lente: ${c.serie_lente}` : "",
                 c.serie_docking ? `Docking: ${c.serie_docking}` : ""
-            ].filter(Boolean).join(" • ");
+            ].filter(Boolean);
 
             return `
                 <tr>
-                    <td><strong>${formatUnitLabel(c.modulo, { short: true })}</strong><br><small>${formatStationLabel(c.estacion, false, c.modulo)}</small></td>
-                    <td>${op ? op.nombre_completo : "Sin asignar"}</td>
-                    <td><strong>${c.tipo_componente}</strong>${extraSeries ? `<br><small>${extraSeries}</small>` : ""}</td>
-                    <td>${isNA ? "No aplica" : `${c.marca} ${c.modelo}`}</td>
-                    <td style="font-family:monospace;">${isNA ? "NO APLICA" : c.numero_serie}${c.inventario_ine ? `<br><small>INE: ${c.inventario_ine}</small>` : ""}</td>
-                    <td>${isNA ? "No Aplica" : c.estado_fisico}</td>
+                    <td style="border:1px solid #333; padding:5px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapePrintHtml(c.inventario_ine || "—")}</td>
+                    <td style="border:1px solid #333; padding:5px 6px;">${escapePrintHtml(descParts.join(" • "))}</td>
+                    <td style="border:1px solid #333; padding:5px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapePrintHtml(c.numero_serie)}</td>
+                    <td style="border:1px solid #333; padding:5px 6px; text-align:center;">—</td>
                 </tr>
             `;
         }).join("")
-        : `<tr><td colspan="6" style="text-align:center; color:#64748b;">Sin equipos asignados con el filtro actual.</td></tr>`;
+        : `<tr><td colspan="4" style="border:1px solid #333; padding:8px; text-align:center; color:#64748b;">Sin equipos asignados con el filtro seleccionado.</td></tr>`;
 
-    const stockRowsHtml = filteredStock.length
-        ? filteredStock.map(s => `
-            <tr>
-                <td><strong>${formatUnitLabel(s.origen || "—", { short: true })}</strong>${s.destino ? `<br><small>${s.destino}</small>` : ""}</td>
-                <td><strong>${s.descripcion}</strong>${s.observaciones ? `<br><small>${s.observaciones}</small>` : ""}</td>
-                <td>${s.marca} ${s.modelo}</td>
-                <td style="font-family:monospace;">${s.numero_serie}${s.inventario_ine ? `<br><small>INE: ${s.inventario_ine}</small>` : ""}</td>
-                <td>${s.estatus || "Stock"}</td>
-            </tr>
-        `).join("")
-        : `<tr><td colspan="5" style="text-align:center; color:#64748b;">Sin equipos en Stock / Resguardo con el filtro actual.</td></tr>`;
+    const stockRowsHtml = filteredStock.map(s => {
+        const descParts = [
+            `[STOCK] ${s.descripcion || ""}`,
+            s.marca,
+            s.modelo,
+            s.origen ? `Origen: ${formatUnitLabel(s.origen, { short: true })}` : "",
+            s.destino ? `Destino: ${s.destino}` : ""
+        ].filter(Boolean);
 
-    const desincRowsHtml = filteredDesinc.length
-        ? filteredDesinc.map(s => `
+        return `
             <tr>
-                <td><strong>${formatUnitLabel(s.origen || "—", { short: true })}</strong>${s.destino ? `<br><small>${s.destino}</small>` : ""}</td>
-                <td><strong>${s.descripcion}</strong>${s.observaciones ? `<br><small>${s.observaciones}</small>` : ""}</td>
-                <td>${s.marca} ${s.modelo}</td>
-                <td style="font-family:monospace;">${s.numero_serie}${s.inventario_ine ? `<br><small>INE: ${s.inventario_ine}</small>` : ""}</td>
-                <td>${s.fecha_desincorporacion || "—"}<br><small>${s.oficio_desincorporacion || ""}</small></td>
+                <td style="border:1px solid #333; padding:5px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapePrintHtml(s.inventario_ine || "—")}</td>
+                <td style="border:1px solid #333; padding:5px 6px;">${escapePrintHtml(descParts.join(" • "))}</td>
+                <td style="border:1px solid #333; padding:5px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapePrintHtml(s.numero_serie || "—")}</td>
+                <td style="border:1px solid #333; padding:5px 6px; text-align:center;">—</td>
             </tr>
-        `).join("")
-        : `<tr><td colspan="5" style="text-align:center; color:#64748b;">Sin equipos desincorporados con el filtro actual.</td></tr>`;
+        `;
+    }).join("");
+
+    const desincRowsHtml = filteredDesinc.map(s => {
+        const descParts = [
+            `[DESINCORPORADO] ${s.descripcion || ""}`,
+            s.marca,
+            s.modelo,
+            s.oficio_desincorporacion ? `Oficio: ${s.oficio_desincorporacion}` : "",
+            s.fecha_desincorporacion ? `Fecha: ${s.fecha_desincorporacion}` : ""
+        ].filter(Boolean);
+
+        return `
+            <tr>
+                <td style="border:1px solid #333; padding:5px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapePrintHtml(s.inventario_ine || "—")}</td>
+                <td style="border:1px solid #333; padding:5px 6px;">${escapePrintHtml(descParts.join(" • "))}</td>
+                <td style="border:1px solid #333; padding:5px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapePrintHtml(s.numero_serie || "—")}</td>
+                <td style="border:1px solid #333; padding:5px 6px; text-align:center;">—</td>
+            </tr>
+        `;
+    }).join("");
 
     const html = `
-        <div>
-            <div style="border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:12px;">
-                <div style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; color:#64748b;">
-                    03 Junta Distrital Ejecutiva • Coahuila — Registro Federal de Electores
+        <div style="font-family: Arial, sans-serif; color: #111; font-size: 11px; line-height: 1.3;">
+            <!-- Encabezado oficial con logo INE -->
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px;">
+                <div style="width:145px; flex-shrink:0;">
+                    <img src="${logoINE}" alt="INE - Instituto Nacional Electoral" style="max-width:140px; max-height:50px; object-fit:contain; display:block;">
                 </div>
-                <h5 style="margin:2px 0 4px 0; font-weight:700;">Reporte de Inventario Filtrado</h5>
-                <div style="font-size:0.88rem; color:#334155;">${filterSummaryParts.join("  |  ")}</div>
-                <div style="font-size:0.78rem; color:#64748b; margin-top:2px;">Generado: ${new Date().toLocaleString("es-MX")}</div>
+                <div style="flex:1; text-align:center; font-weight:700; font-size:10.5px; text-transform:uppercase;">
+                    <div>DIRECCIÓN EJECUTIVA DE ADMINISTRACIÓN</div>
+                    <div>DIRECCIÓN DE RECURSOS MATERIALES Y SERVICIOS</div>
+                    <div>SUBDIRECCIÓN DE ALMACENES, INVENTARIOS Y DESINCORPORACIÓN</div>
+                </div>
+                <div style="width:145px; flex-shrink:0;"></div>
             </div>
 
-            <div class="print-box">
-                <div class="print-box-title">Equipos Asignados (${countRealComponents(filteredAssigned)} equipos)</div>
-                <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem;">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Módulo / Estación</th>
-                            <th>Persona / Responsable</th>
-                            <th>Componente</th>
-                            <th>Marca / Modelo</th>
-                            <th>Serie / Inv. INE</th>
-                            <th>Estado</th>
-                        </tr>
-                    </thead>
-                    <tbody>${assignedRowsHtml}</tbody>
-                </table>
+            <!-- Título del formato -->
+            <div style="text-align:center; font-weight:700; font-size:12.5px; text-transform:uppercase; margin:6px 0 10px 0;">
+                MOVIMIENTO INTERNO DE MOBILIARIO Y EQUIPO
             </div>
 
-            <div class="print-box">
-                <div class="print-box-title">Stock / Resguardo (${filteredStock.length})</div>
-                <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem;">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Origen / Destino</th>
-                            <th>Descripción</th>
-                            <th>Marca / Modelo</th>
-                            <th>Serie / Inv. INE</th>
-                            <th>Estatus</th>
-                        </tr>
-                    </thead>
-                    <tbody>${stockRowsHtml}</tbody>
-                </table>
+            <!-- Datos de Junta Local, Área/Unidad, Folio y Fecha -->
+            <table style="width:100%; border-collapse:collapse; margin-bottom:10px; font-size:10.5px;">
+                <tr>
+                    <td style="width:22%; font-weight:700; padding:3px 4px;">JUNTA LOCAL EJECUTIVA:</td>
+                    <td style="width:43%; border-bottom:1px solid #222; padding:3px 6px; font-weight:700;">COAHUILA</td>
+                    <td style="width:10%; font-weight:700; padding:3px 4px; text-align:right;">FOLIO</td>
+                    <td style="width:25%; border-bottom:1px solid #222; padding:3px 6px; font-family:monospace; font-weight:700;">${escapePrintHtml(folioRef)}</td>
+                </tr>
+                <tr>
+                    <td style="font-weight:700; padding:3px 4px;">ÁREA O UNIDAD:</td>
+                    <td style="border-bottom:1px solid #222; padding:3px 6px; font-weight:700;">${escapePrintHtml(areaUnidadTexto)}</td>
+                    <td style="font-weight:700; padding:3px 4px; text-align:right;">FECHA</td>
+                    <td style="border-bottom:1px solid #222; padding:3px 6px;">${escapePrintHtml(nowStr)}</td>
+                </tr>
+            </table>
+
+            ${filterNote ? `<div style="font-size:10px; color:#334155; margin-bottom:6px;"><strong>Detalle de consulta:</strong> ${escapePrintHtml(filterNote)} (Total asignados: ${realAssigned.length} | Stock: ${filteredStock.length} | Desincorporados: ${filteredDesinc.length})</div>` : ""}
+
+            <!-- Tabla principal de bienes -->
+            <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:10.5px;">
+                <thead>
+                    <tr style="background:#f8f9fa;">
+                        <th style="width:22%; border:1px solid #222; padding:6px; text-align:center;">No. DE INVENTARIO NACIONAL</th>
+                        <th style="width:42%; border:1px solid #222; padding:6px; text-align:center;">DESCRIPCION DEL BIEN</th>
+                        <th style="width:22%; border:1px solid #222; padding:6px; text-align:center;">No. DE SERIE</th>
+                        <th style="width:14%; border:1px solid #222; padding:6px; text-align:center;">VALOR</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${assignedRowsHtml}
+                    ${stockRowsHtml}
+                    ${desincRowsHtml}
+                    <tr>
+                        <td style="border:1px solid #333; height:22px;"></td>
+                        <td style="border:1px solid #333;"></td>
+                        <td style="border:1px solid #333;"></td>
+                        <td style="border:1px solid #333;"></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- Bloque ENTREGA - RECEPCIÓN -->
+            <div style="border:1px solid #222; text-align:center; font-weight:700; padding:3px 6px; margin-bottom:10px; background:#f8f9fa;">
+                ENTREGA - RECEPCIÓN
             </div>
 
-            <div class="print-box">
-                <div class="print-box-title">Desincorporados (${filteredDesinc.length})</div>
-                <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem;">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Origen / Destino</th>
-                            <th>Descripción</th>
-                            <th>Marca / Modelo</th>
-                            <th>Serie / Inv. INE</th>
-                            <th>Fecha / Oficio</th>
-                        </tr>
-                    </thead>
-                    <tbody>${desincRowsHtml}</tbody>
-                </table>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:16px; font-size:10.5px;">
+                <tr>
+                    <td style="width:48%; text-align:center; font-weight:700; padding-bottom:28px;">ENTREGA</td>
+                    <td style="width:4%;"></td>
+                    <td style="width:48%; text-align:center; font-weight:700; padding-bottom:28px;">RECIBE</td>
+                </tr>
+                <tr>
+                    <td style="padding:2px 6px;">
+                        <div style="border-top:1px solid #222; padding-top:4px;">
+                            <strong>NOMBRE:</strong> ${escapePrintHtml(personaEntrega)}
+                        </div>
+                    </td>
+                    <td></td>
+                    <td style="padding:2px 6px;">
+                        <div style="border-top:1px solid #222; padding-top:4px;">
+                            <strong>NOMBRE:</strong>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:2px 6px;">
+                        <strong>R.F.C.:</strong>
+                    </td>
+                    <td></td>
+                    <td style="padding:2px 6px;">
+                        <strong>R.F.C.:</strong>
+                    </td>
+                </tr>
+            </table>
+
+            <!-- Pie COORDINADOR ADMINISTRATIVO -->
+            <div style="margin-top:26px; text-align:center; font-size:10.5px;">
+                <div style="width:55%; margin:0 auto; border-top:1px solid #222; padding-top:4px; font-weight:700;">
+                    COORDINADOR ADMINISTRATIVO
+                </div>
             </div>
         </div>
     `;
@@ -962,7 +1039,7 @@ export function printFilteredInventory() {
     const sheetArea = document.getElementById("printSheetContainer");
     const titleEl = document.getElementById("printModalHeaderTitle");
     if (titleEl) {
-        titleEl.innerHTML = `<i class="bi bi-printer me-2"></i>Reporte de Inventario Filtrado`;
+        titleEl.innerHTML = `<i class="bi bi-printer me-2"></i>MOVIMIENTO INTERNO DE MOBILIARIO Y EQUIPO`;
     }
     if (modalArea) modalArea.innerHTML = html;
     if (sheetArea) sheetArea.innerHTML = html;
