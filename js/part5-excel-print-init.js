@@ -101,26 +101,53 @@ import {
 // ==================== PERSISTENCIA DE SESIÓN ====================
 const SESSION_STORAGE_KEY = "mac_inventario_session_v1";
 
-function persistSession() {
+function persistSession(overrideSession = null) {
     try {
-        if (!currentUser) {
-            sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        if (overrideSession === null && !currentUser && !window.__macSessionData) {
             return;
         }
-        if (currentUser.role === "admin") {
-            sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+        const active = overrideSession || window.__macSessionData || currentUser;
+        if (!active || !active.role) return;
+
+        if (active.role === "admin") {
+            const payload = {
                 role: "admin",
                 admTab: getActiveAdminTab()
-            }));
-        } else if (currentUser.role === "operator") {
-            sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+            };
+            window.__macSessionData = payload;
+            sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+        } else if (active.role === "operator") {
+            const payload = {
                 role: "operator",
-                modulo: currentUser.modulo,
-                estacion: Number(currentUser.estacion),
-                opTab: activeOpTab || "equipos"
-            }));
+                modulo: normalizeUnitKey(active.modulo),
+                estacion: Number(active.estacion),
+                opTab: activeOpTab || active.opTab || "equipos"
+            };
+            window.__macSessionData = payload;
+            sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
         }
     } catch (_) {}
+}
+
+export function clearPersistedSession() {
+    try {
+        window.__macSessionData = null;
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch (_) {}
+}
+
+function readSavedSession() {
+    try {
+        const raw = sessionStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(SESSION_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && parsed.role ? parsed : null;
+    } catch (_) {
+        return null;
+    }
 }
 
 function getActiveAdminTab() {
@@ -133,43 +160,59 @@ function getActiveAdminTab() {
 }
 
 function tryRestoreSession() {
-    try {
-        const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
-        if (!raw) return false;
-        const saved = JSON.parse(raw);
-        if (!saved || !saved.role) return false;
+    const saved = readSavedSession();
+    if (!saved || !saved.role) return false;
 
-        if (saved.role === "admin") {
-            window.currentUser = { role: "admin" };
-            document.getElementById("loginScreen").classList.add("d-none");
-            document.getElementById("mainApp").classList.remove("d-none");
-            document.getElementById("operatorView").classList.add("d-none");
-            document.getElementById("adminView").classList.remove("d-none");
-            document.getElementById("sessionBadge").innerHTML = `<i class="bi bi-shield-lock-fill text-danger me-1"></i>Administrador Global`;
-            refreshAdminUI();
-            switchAdminTab(saved.admTab || "inventario");
-            return true;
-        }
+    if (saved.role === "admin") {
+        window.__macSessionData = saved;
+        window.currentUser = { role: "admin" };
+        document.getElementById("loginScreen").classList.add("d-none");
+        document.getElementById("mainApp").classList.remove("d-none");
+        document.getElementById("operatorView").classList.add("d-none");
+        document.getElementById("adminView").classList.remove("d-none");
+        document.getElementById("sessionBadge").innerHTML = `<i class="bi bi-shield-lock-fill text-danger me-1"></i>Administrador Global`;
+        refreshAdminUI({ preserveSelection: true });
+        switchAdminTab(saved.admTab || "inventario");
+        persistSession(saved);
+        return true;
+    }
 
-        if (saved.role === "operator") {
-            const mod = normalizeUnitKey(saved.modulo);
-            const est = Number(saved.estacion);
-            const op = getOperatorByStation(mod, est);
-            if (!op) return false;
+    if (saved.role === "operator") {
+        const mod = normalizeUnitKey(saved.modulo);
+        const est = Number(saved.estacion);
+        const op = getOperatorByStation(mod, est);
 
-            window.currentUser = { role: "operator", modulo: mod, estacion: est, operator: op };
-            document.getElementById("loginScreen").classList.add("d-none");
-            document.getElementById("mainApp").classList.remove("d-none");
-            document.getElementById("adminView").classList.add("d-none");
-            document.getElementById("operatorView").classList.remove("d-none");
-            const unitShort = formatUnitLabel(mod, { short: true });
-            const estTxt = formatStationLabel(est, false, mod);
-            document.getElementById("sessionBadge").innerHTML = `<i class="bi bi-person-badge-fill text-danger me-1"></i>${op.nombre_completo} (${unitShort} • ${estTxt})`;
+        window.__macSessionData = { ...saved, modulo: mod, estacion: est };
+        window.currentUser = {
+            role: "operator",
+            modulo: mod,
+            estacion: est,
+            operator: op || {
+                nombre_completo: "Operador",
+                telefono: "",
+                correo_institucional: "",
+                foto_url: ""
+            }
+        };
+
+        document.getElementById("loginScreen").classList.add("d-none");
+        document.getElementById("mainApp").classList.remove("d-none");
+        document.getElementById("adminView").classList.add("d-none");
+        document.getElementById("operatorView").classList.remove("d-none");
+
+        const unitShort = formatUnitLabel(mod, { short: true });
+        const estTxt = formatStationLabel(est, false, mod);
+        const displayName = op?.nombre_completo || "Operador";
+        document.getElementById("sessionBadge").innerHTML = `<i class="bi bi-person-badge-fill text-danger me-1"></i>${displayName} (${unitShort} • ${estTxt})`;
+
+        if (op) {
             refreshOperatorUI();
-            switchOpTab(saved.opTab || "equipos");
-            return true;
         }
-    } catch (_) {}
+        switchOpTab(saved.opTab || "equipos");
+        persistSession();
+        return true;
+    }
+
     return false;
 }
 
@@ -722,6 +765,7 @@ Object.assign(window, {
     loginAsOperator,
     loginAsAdmin,
     logout,
+    clearPersistedSession,
     switchOpTab,
     switchAdminTab,
     onAdminCompModuloChange,
@@ -806,29 +850,58 @@ window.addEventListener("DOMContentLoaded", () => {
     fillStationOptions(document.getElementById("compEstacion"), "050351", { selectedValue: 0 });
     renderCatalogs();
 
-    const restored = tryRestoreSession();
+    let restored = tryRestoreSession();
+
+    document.addEventListener("click", () => {
+        if (currentUser || window.__macSessionData) {
+            persistSession();
+        }
+    });
 
     initFirebaseRealtimeListener(() => {
-        if (restored && currentUser) {
-            if (currentUser.role === "admin") {
-                refreshAdminUI({ preserveSelection: true });
-            } else if (currentUser.role === "operator") {
-                const updatedOp = getOperatorByStation(currentUser.modulo, currentUser.estacion);
-                if (updatedOp) currentUser.operator = updatedOp;
-                refreshOperatorUI();
-            }
-            return;
+        if (!currentUser && !window.__macSessionData) {
+            restored = tryRestoreSession();
         }
 
-        if (!currentUser) {
+        const activeSession = currentUser || window.__macSessionData;
+        if (!activeSession) {
             onLoginModuloChange();
             return;
         }
-        if (currentUser.role === "operator") {
-            const updatedOp = getOperatorByStation(currentUser.modulo, currentUser.estacion);
-            if (updatedOp) currentUser.operator = updatedOp;
-            refreshOperatorUI();
-        } else if (currentUser.role === "admin") {
+
+        if (activeSession.role === "operator") {
+            const mod = normalizeUnitKey(activeSession.modulo);
+            const est = Number(activeSession.estacion);
+            const updatedOp = getOperatorByStation(mod, est);
+            if (updatedOp) {
+                window.currentUser = {
+                    role: "operator",
+                    modulo: mod,
+                    estacion: est,
+                    operator: updatedOp
+                };
+                window.__macSessionData = {
+                    role: "operator",
+                    modulo: mod,
+                    estacion: est,
+                    opTab: activeOpTab || activeSession.opTab || "equipos"
+                };
+                document.getElementById("loginScreen").classList.add("d-none");
+                document.getElementById("mainApp").classList.remove("d-none");
+                document.getElementById("adminView").classList.add("d-none");
+                document.getElementById("operatorView").classList.remove("d-none");
+                const unitShort = formatUnitLabel(mod, { short: true });
+                const estTxt = formatStationLabel(est, false, mod);
+                document.getElementById("sessionBadge").innerHTML = `<i class="bi bi-person-badge-fill text-danger me-1"></i>${updatedOp.nombre_completo} (${unitShort} • ${estTxt})`;
+                refreshOperatorUI();
+            }
+        } else if (activeSession.role === "admin") {
+            window.currentUser = { role: "admin" };
+            document.getElementById("loginScreen").classList.add("d-none");
+            document.getElementById("mainApp").classList.remove("d-none");
+            document.getElementById("operatorView").classList.add("d-none");
+            document.getElementById("adminView").classList.remove("d-none");
+            document.getElementById("sessionBadge").innerHTML = `<i class="bi bi-shield-lock-fill text-danger me-1"></i>Administrador Global`;
             refreshAdminUI({ preserveSelection: true });
         }
     });
