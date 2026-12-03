@@ -851,7 +851,7 @@ export function printFilteredInventory() {
     } = getFilteredInventoryData();
 
     const logoINE = "./logo-ine.png";
-    const nowStr = new Date().toLocaleLocaleString("es-MX");
+    const nowStr = new Date().toLocaleString("es-MX");
     const folioRef = `MI-${new Date().getFullYear()}-${String((appState.historial_traspasos || []).length + 1).padStart(3, "0")}`;
 
     const areaUnidadTexto = fMod !== "ALL"
@@ -932,7 +932,6 @@ export function printFilteredInventory() {
 
     const html = `
         <div style="font-family: Arial, sans-serif; color: #111; font-size: 11px; line-height: 1.3;">
-            <!-- Encabezado oficial con logo INE -->
             <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px;">
                 <div style="width:145px; flex-shrink:0;">
                     <img src="${logoINE}" alt="INE - Instituto Nacional Electoral" style="max-width:140px; max-height:50px; object-fit:contain; display:block;">
@@ -945,12 +944,10 @@ export function printFilteredInventory() {
                 <div style="width:145px; flex-shrink:0;"></div>
             </div>
 
-            <!-- Título del formato -->
             <div style="text-align:center; font-weight:700; font-size:12.5px; text-transform:uppercase; margin:6px 0 10px 0;">
                 MOVIMIENTO INTERNO DE MOBILIARIO Y EQUIPO
             </div>
 
-            <!-- Datos de Junta Local, Área/Unidad, Folio y Fecha -->
             <table style="width:100%; border-collapse:collapse; margin-bottom:10px; font-size:10.5px;">
                 <tr>
                     <td style="width:22%; font-weight:700; padding:3px 4px;">JUNTA LOCAL EJECUTIVA:</td>
@@ -968,7 +965,6 @@ export function printFilteredInventory() {
 
             ${filterNote ? `<div style="font-size:10px; color:#334155; margin-bottom:6px;"><strong>Detalle de consulta:</strong> ${escapePrintHtml(filterNote)} (Total asignados: ${realAssigned.length} | Stock: ${filteredStock.length} | Desincorporados: ${filteredDesinc.length})</div>` : ""}
 
-            <!-- Tabla principal de bienes -->
             <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:10.5px;">
                 <thead>
                     <tr style="background:#f8f9fa;">
@@ -991,7 +987,6 @@ export function printFilteredInventory() {
                 </tbody>
             </table>
 
-            <!-- Bloque ENTREGA - RECEPCIÓN -->
             <div style="border:1px solid #222; text-align:center; font-weight:700; padding:3px 6px; margin-bottom:10px; background:#f8f9fa;">
                 ENTREGA - RECEPCIÓN
             </div>
@@ -1026,7 +1021,6 @@ export function printFilteredInventory() {
                 </tr>
             </table>
 
-            <!-- Pie COORDINADOR ADMINISTRATIVO -->
             <div style="margin-top:26px; text-align:center; font-size:10.5px;">
                 <div style="width:55%; margin:0 auto; border-top:1px solid #222; padding-top:4px; font-weight:700;">
                     COORDINADOR ADMINISTRATIVO
