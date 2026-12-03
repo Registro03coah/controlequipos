@@ -908,58 +908,168 @@ export function renderTransferHistoryTable() {
     `).join("");
 }
 
+function escapeHtml(val) {
+    return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function extractPersonNameFromLabel(label) {
+    const raw = String(label || "");
+    const parts = raw.split(" - ");
+    return parts.length > 1 ? parts.slice(1).join(" - ").trim() : "";
+}
+
 export function openPrintTransferFormat(logId) {
     const t = (appState.historial_traspasos || []).find(item => item.id === logId);
     if (!t) return;
 
-    document.getElementById("printModalHeaderTitle").innerHTML = `<i class="bi bi-arrow-left-right me-2"></i>Formato de Traspaso - ${t.folio_traspaso}`;
+    const logoINE = "./assets/logo-ine.png";
+    const descBien = [t.tipo_componente, t.marca, t.modelo]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+    const entregaNombre = extractPersonNameFromLabel(t.origen_texto);
+    const recibeNombre = extractPersonNameFromLabel(t.destino_texto);
+    const extraNota = [
+        t.tipo_movimiento ? `Movimiento: ${t.tipo_movimiento}` : "",
+        t.oficio ? `Oficio: ${t.oficio}` : "",
+        t.motivo ? `Motivo/Obs.: ${t.motivo}` : ""
+    ].filter(Boolean).join(" | ");
+
+    document.getElementById("printModalHeaderTitle").innerHTML =
+        `<i class="bi bi-arrow-left-right me-2"></i>TRASPASO DE MOBILIARIO Y EQUIPO - ${escapeHtml(t.folio_traspaso)}`;
+
     document.getElementById("printFormatArea").innerHTML = `
-        <div style="border-top: 4px solid #8b1538; border-bottom: 2px solid #212529; padding: 10px 0; margin-bottom: 14px;" class="d-flex justify-content-between align-items-start gap-3">
-            <div>
-                <div class="fw-bold text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.05em; color: #6c757d;">
-                    Registro Federal de Electores • 03 Junta Distrital Ejecutiva Coahuila
+        <div style="font-family: Arial, sans-serif; color: #111; font-size: 11.5px; line-height: 1.3;">
+            <!-- Encabezado institucional con logo INE -->
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:10px;">
+                <div style="width:155px; flex-shrink:0;">
+                    <img src="${logoINE}" alt="INE - Instituto Nacional Electoral" style="max-width:150px; max-height:54px; object-fit:contain; display:block;">
                 </div>
-                <h5 class="fw-bold mb-0 mt-1">MÓDULOS DE ATENCIÓN CIUDADANA (050351 • 050353 • 050354)</h5>
-                <div class="fw-semibold text-pink mt-1">FORMATO DE TRASPASO / REASIGNACIÓN DE EQUIPO</div>
-            </div>
-            <div class="text-end">
-                <div class="fw-bold text-primary font-monospace">FOLIO: ${t.folio_traspaso}</div>
-                <div class="small">Fecha: ${t.fecha}</div>
-            </div>
-        </div>
-        <div class="print-box">
-            <div class="print-box-title">1. Movimiento y Origen / Destino</div>
-            <div class="row g-2">
-                <div class="col-12"><strong>Tipo de movimiento:</strong> ${t.tipo_movimiento}</div>
-                <div class="col-md-6"><strong>Origen:</strong> ${t.origen_texto}</div>
-                <div class="col-md-6"><strong>Destino:</strong> ${t.destino_texto}</div>
-                ${t.oficio ? `<div class="col-12"><strong>Oficio de referencia:</strong> <span class="font-monospace fw-bold">${t.oficio}</span></div>` : ""}
-            </div>
-        </div>
-        <div class="print-box">
-            <div class="print-box-title">2. Datos del Bien</div>
-            <div class="row g-2">
-                <div class="col-md-6"><strong>Componente:</strong> ${t.tipo_componente}</div>
-                <div class="col-md-6"><strong>Marca / Modelo:</strong> ${t.marca} ${t.modelo}</div>
-                <div class="col-md-6"><strong>Serie:</strong> <span class="font-monospace fw-bold">${t.numero_serie}</span></div>
-                <div class="col-md-6"><strong>Inventario INE:</strong> ${t.inventario_ine || "—"}</div>
-            </div>
-        </div>
-        <div class="print-box">
-            <div class="print-box-title">3. Motivo / Observaciones</div>
-            <p class="mb-0">${t.motivo || "Sin observaciones"}</p>
-        </div>
-        <div class="row text-center mt-5 pt-3">
-            <div class="col-6">
-                <div style="border-top: 1px solid #000; margin: 0 25px; padding-top: 5px;">
-                    <strong>Entrega / Origen</strong><br><small>Nombre y Firma</small>
+                <div style="flex:1; text-align:center; font-weight:700; font-size:11px; text-transform:uppercase;">
+                    <div>DIRECCIÓN EJECUTIVA DE ADMINISTRACIÓN</div>
+                    <div>DIRECCIÓN DE RECURSOS MATERIALES Y SERVICIOS</div>
+                    <div>SUBDIRECCIÓN DE ALMACENES, INVENTARIOS Y DESINCORPORACIÓN</div>
                 </div>
+                <div style="width:155px; flex-shrink:0;"></div>
             </div>
-            <div class="col-6">
-                <div style="border-top: 1px solid #000; margin: 0 25px; padding-top: 5px;">
-                    <strong>Recibe / Destino / Vo. Bo.</strong><br><small>Nombre y Firma</small>
-                </div>
+
+            <!-- Título del formato -->
+            <div style="text-align:center; font-weight:700; font-size:13px; text-transform:uppercase; margin:8px 0 10px 0;">
+                TRASPASO DE MOBILIARIO Y EQUIPO
             </div>
+
+            <!-- Datos generales: Destinataria / Remitente / Folio / Fecha -->
+            <table style="width:100%; border-collapse:collapse; margin-bottom:10px; font-size:11px;">
+                <tr>
+                    <td style="width:28%; font-weight:700; padding:4px 6px;">UNIDAD RESPONSABLE DESTINATARIA:</td>
+                    <td style="width:37%; border-bottom:1px solid #333; padding:4px 6px; font-weight:600;">${escapeHtml(t.destino_texto)}</td>
+                    <td style="width:10%; font-weight:700; padding:4px 6px; text-align:right;">FOLIO</td>
+                    <td style="width:25%; border-bottom:1px solid #333; padding:4px 6px; font-family:monospace; font-weight:700;">${escapeHtml(t.folio_traspaso)}</td>
+                </tr>
+                <tr>
+                    <td style="font-weight:700; padding:4px 6px;">UNIDAD RESPONSABLE REMITENTE:</td>
+                    <td style="border-bottom:1px solid #333; padding:4px 6px; font-weight:600;">${escapeHtml(t.origen_texto)}</td>
+                    <td style="font-weight:700; padding:4px 6px; text-align:right;">FECHA</td>
+                    <td style="border-bottom:1px solid #333; padding:4px 6px;">${escapeHtml(t.fecha)}</td>
+                </tr>
+            </table>
+
+            <!-- Tabla principal de bienes -->
+            <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:11px;">
+                <thead>
+                    <tr style="background:#f8f9fa;">
+                        <th style="width:22%; border:2px double #222; padding:6px; text-align:center;">No. DE INVENTARIO NACIONAL</th>
+                        <th style="width:38%; border:2px double #222; padding:6px; text-align:center;">DESCRIPCIÓN DEL BIEN</th>
+                        <th style="width:24%; border:2px double #222; padding:6px; text-align:center;">No. DE SERIE</th>
+                        <th style="width:16%; border:2px double #222; padding:6px; text-align:center;">VALOR</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="border:1px solid #444; padding:8px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapeHtml(t.inventario_ine || "—")}</td>
+                        <td style="border:1px solid #444; padding:8px 6px;">
+                            <div style="font-weight:700;">${escapeHtml(descBien || "—")}</div>
+                            ${extraNota ? `<div style="font-size:10px; color:#444; margin-top:2px;">${escapeHtml(extraNota)}</div>` : ""}
+                        </td>
+                        <td style="border:1px solid #444; padding:8px 6px; text-align:center; font-family:monospace; font-weight:700;">${escapeHtml(t.numero_serie || "—")}</td>
+                        <td style="border:1px solid #444; padding:8px 6px; text-align:center;">—</td>
+                    </tr>
+                    <tr>
+                        <td style="border:1px solid #444; height:24px;"></td>
+                        <td style="border:1px solid #444;"></td>
+                        <td style="border:1px solid #444;"></td>
+                        <td style="border:1px solid #444;"></td>
+                    </tr>
+                    <tr>
+                        <td style="border:1px solid #444; height:24px;"></td>
+                        <td style="border:1px solid #444;"></td>
+                        <td style="border:1px solid #444;"></td>
+                        <td style="border:1px solid #444;"></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- Bloque ENTREGA -->
+            <div style="border-top:2px double #222; border-bottom:2px double #222; font-weight:700; padding:3px 6px; margin-bottom:6px;">
+                ENTREGA
+            </div>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:10px; font-size:11px;">
+                <tr>
+                    <td style="width:50%; text-align:center; font-weight:700; padding-bottom:28px;">RESGUARDANTE</td>
+                    <td style="width:50%; text-align:center; font-weight:700; padding-bottom:28px;">Vo.Bo.</td>
+                </tr>
+                <tr>
+                    <td style="padding:2px 12px;">
+                        <div style="border-top:1px solid #333; padding-top:4px;">
+                            <strong>NOMBRE:</strong> ${escapeHtml(entregaNombre)}
+                        </div>
+                    </td>
+                    <td style="padding:2px 12px;">
+                        <div style="border-top:1px solid #333; padding-top:4px;">
+                            <strong>NOMBRE:</strong>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:2px 12px;">
+                        <strong>R.F.C.:</strong>
+                    </td>
+                    <td style="padding:2px 12px;"></td>
+                </tr>
+            </table>
+
+            <!-- Bloque RECIBE -->
+            <div style="border-top:2px double #222; border-bottom:2px double #222; font-weight:700; padding:3px 6px; margin-bottom:6px;">
+                RECIBE
+            </div>
+            <table style="width:100%; border-collapse:collapse; font-size:11px;">
+                <tr>
+                    <td style="width:50%; text-align:center; font-weight:700; padding-bottom:28px;">RESGUARDANTE</td>
+                    <td style="width:50%; text-align:center; font-weight:700; padding-bottom:28px;">Vo.Bo.</td>
+                </tr>
+                <tr>
+                    <td style="padding:2px 12px;">
+                        <div style="border-top:1px solid #333; padding-top:4px;">
+                            <strong>NOMBRE:</strong> ${escapeHtml(recibeNombre)}
+                        </div>
+                    </td>
+                    <td style="padding:2px 12px;">
+                        <div style="border-top:1px solid #333; padding-top:4px;">
+                            <strong>NOMBRE:</strong>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:2px 12px;">
+                        <strong>R.F.C.:</strong>
+                    </td>
+                    <td style="padding:2px 12px;"></td>
+                </tr>
+            </table>
         </div>
     `;
     new bootstrap.Modal(document.getElementById("printModal")).show();
