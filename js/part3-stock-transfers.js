@@ -926,7 +926,7 @@ export function openPrintTransferFormat(logId) {
     const t = (appState.historial_traspasos || []).find(item => item.id === logId);
     if (!t) return;
 
-    const logoINE = "./assets/logo-ine.png";
+    const logoINE = "./logo-ine.png";
     const descBien = [t.tipo_componente, t.marca, t.modelo]
         .filter(Boolean)
         .join(" ")
